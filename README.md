@@ -19,7 +19,7 @@ git clone "https://github.com/thdmalone/esm-to-aws-pipeline"
 cd esm-to-aws-pipeline
 python -m venv venv
 venv/Scripts/activate
-pip install -e
+pip install -e .
 ```
 
 ## Overview
