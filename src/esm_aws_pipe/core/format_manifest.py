@@ -1,10 +1,3 @@
-"""Creates processing manifest from raw ESM exports
-and handles any intermediate pre-processing
-
-"""
-
-from multiprocessing import Process
-from typing import Optional
 from pathlib import Path
 
 from pandas import DataFrame, read_csv
@@ -23,6 +16,7 @@ def format_manifest(
     *,
     group_id_prefix: str = "JDI",
     testing: bool = False,
+    ignore_ungrouped: bool = False,
 ) -> tuple[DataFrame, ProcessMetadata]:
     """Format manifest from raw ESM export
 
@@ -65,7 +59,7 @@ def format_manifest(
     print(f"--- Identified {len(esm_export)} images to exported from ESM ---")
 
     # ESM exports data with extra comma at end, creating a false column
-    esm_export = esm_export.dropna(axis=1)
+    esm_export = esm_export.dropna(axis=1, how="all")
 
     # validate required headers
     current_headers = set(esm_export.columns)
@@ -117,7 +111,7 @@ def format_manifest(
 
     # check for missing group identification
     missing_group = manifest[manifest["group"].isna()]
-    if not missing_group.empty:
+    if not missing_group.empty and not ignore_ungrouped:
         print(
             f"\nWARNING: The following images are missing a {group_id_prefix} number:"
         )

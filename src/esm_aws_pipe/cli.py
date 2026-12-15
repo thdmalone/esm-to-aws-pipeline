@@ -12,7 +12,6 @@ from esm_aws_pipe.core.s3 import (
     export_sharelinks,
     validate_identity_and_s3_access,
 )
-from esm_aws_pipe.core.provenance import ProcessMetadata, load_metadata
 from esm_aws_pipe.utils import ensure_dir
 
 app = typer.Typer(add_completion=False)
@@ -38,10 +37,14 @@ def create_project(project_path: Annotated[Path, typer.Option(..., "--path", "--
 @app.command("manifest")
 def create_manifest(
     project_path: Annotated[Path, typer.Option(..., "--project-path", "--p")],
-    batch_id: Annotated[str, typer.Option(..., "--batch_id", "--batch", "--b")],
+    export_filename: Annotated[
+        Optional[str], typer.Option(..., "--export-filename", "--export", "--ef")
+    ] = None,
     group_prefix: Annotated[str, typer.Option("--gp")] = "JDI",
+    ignore_ungrouped: Annotated[bool, typer.Option('--ignore-ungrouped')] = False
 ):
-    """Process the exported ESM CSV to prepare for compression and S3 uploading
+    """Validate WSI file existence and flag potential issues with group
+    assignment
 
     Parameters
     ----------
@@ -49,8 +52,9 @@ def create_manifest(
         project_path : Path
             Path to the current project
 
-        batch_id : str
-            The research ID associated with this batch (e.g., Rxx-xxxx)
+        export_filename : str, default=None
+            The filename of a specific export file to process. Do not include
+            the file extension. All available exports are used if not provided.
 
         infer_batch : bool, default=False
             Can infer the batch ID from the name of the ESM export instead
@@ -59,19 +63,32 @@ def create_manifest(
         group_prefix : str
             Prefix of image filenames indicating the grouping it belongs to
 
+        ignore_ungrouped : bool, defualt=False
+            Will not flag WSIs filenames missing a group ID if True. Set True
+            if ungrouped WSI are expected in the manifest
 
     """
     proj = load_project(project_path)
 
-    # validate batch existence
-    esm_export = proj.batches_dir / f"{batch_id}.csv"
-    if not esm_export.exists():
-        raise FileExistsError(
-            f"Batch {batch_id} not found in the batches directory. Was this exported from ESM?"
-        )
+    if isinstance(export_filename, str):
+        esm_export = proj.exports_dir / f"{export_filename}.csv"
+        if not esm_export.exists():
+            raise FileExistsError(
+                f"Batch {export_filename} not found in the batches directory. Was this exported from ESM?"
+            )
+        identified_exports = [esm_export]
+
+    else:
+        identified_exports = [
+            ef for ef in proj.exports_dir.iterdir() if ef.suffix == ".csv"
+        ]
+        if not any(identified_exports):
+            raise FileNotFoundError(
+                f"No CSV exports found in the exports directory for this project: {proj}"
+            )
 
     # create a new run for this batch
-    run = proj.init_run(batch_id)  # NOTE esm_export patch is changed/standardized here
+    run = proj.init_run(identified_exports)
     metadata = run.get_metadata()
 
     _, metadata = format_manifest(
@@ -79,9 +96,10 @@ def create_manifest(
         manifest_path=run.manifest,
         metadata_tracker=metadata,
         group_id_prefix=group_prefix,
+        ignore_ungrouped=ignore_ungrouped
     )
 
-    if metadata.missing_groups:
+    if metadata.missing_groups and not ignore_ungrouped:
         typer.echo(
             f"\nPlease review the manifest and remediate before compression:\n\n{run.manifest.resolve()}\n\n"
         )
@@ -138,11 +156,11 @@ def copy_and_compress(
 @app.command("upload")
 def upload_to_s3(
     project_path: Annotated[Path, typer.Option(..., "--project-path", "--p")],
-    batch_id: Annotated[str, typer.Option(..., "--batch_id", "--batch", "--b")],
+    run_id: Annotated[str, typer.Option(..., "--run_id", "--run", "--r")],
     aws_profile: Annotated[Optional[str], typer.Option("--aws-profile", "--ap")] = None,
     s3_bucket: Annotated[Optional[str], typer.Option("--bucket", "--b")] = None,
     s3_bucket_location: Annotated[Optional[str], typer.Option("--key", "--k")] = None,
-    aws_region: Annotated[Optional[str], typer.Option("--region", "--r")] = None,
+    aws_region: Annotated[Optional[str], typer.Option("--region")] = None,
     export_links: Annotated[bool, typer.Option("--export-links")] = True,
 ):
     """Upload compressed files to S3 and generate an expirable, presigned share link
@@ -171,11 +189,11 @@ def upload_to_s3(
     """
 
     proj = load_project(project_path)
-    run = proj.load_run(batch_id)
+    run = proj.load_run(run_id)
     metadata = run.get_metadata()
     cfg = proj.load_config()
 
-    s3b = cfg.get("bucket", s3_bucket)
+    s3b = cfg.gest("bucket", s3_bucket)
     s3bl = cfg.get("bucket_location", s3_bucket_location)
     s3ar = cfg.get("region", aws_region)
     awp = cfg.get("aws_profile_name", aws_profile)

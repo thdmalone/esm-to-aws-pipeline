@@ -7,11 +7,14 @@ from esm_aws_pipe.utils import write_yaml, read_yaml
 
 @dataclass(frozen=True)
 class ProjectConfig:
+    project_path: str
+
     esm_group_prefix: str
     review_missing_groups: bool
 
     compression_type: str
     remove_ungrouped: bool
+    ungrouped_name: str
 
     aws_access_key_id: str
     aws_secret_access_key: str
@@ -32,6 +35,7 @@ class ProjectConfig:
 
     def to_dict(self):
         return {
+            "project_path": self.project_path,
             "manifest": {
                 "esm_group_prefix": self.esm_group_prefix,
                 "review_missing_groups": self.review_missing_groups,
@@ -55,17 +59,19 @@ class ProjectConfig:
 
 
 DEFAULT_CFG = ProjectConfig(
+    project_path="",
+    esm_group_prefix="",
+    review_missing_groups=True,
+    compression_type="zip",
+    remove_ungrouped=False,
+    ungrouped_name="control",
     aws_access_key_id="",
     aws_secret_access_key="",
     aws_profile_name="",
     bucket="",
     bucket_location="",
-    region="us-east-1",
+    region="",
     max_aws_upload_retries=3,
     aws_upload_retry_delay=1.0,
-    esm_group_prefix="",
-    compression_type="zip",
-    remove_ungrouped=False,
     export_sharelinks=False,
-    review_missing_groups=True,
 )

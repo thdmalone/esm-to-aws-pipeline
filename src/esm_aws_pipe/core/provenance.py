@@ -10,7 +10,7 @@ from esm_aws_pipe.utils import DT_FORMAT, save_json, load_json
 
 @dataclass
 class ProcessMetadata:
-    batch_id: str
+    run_id: str
     project_path: Path
     save_path: Path
     esm_export: dict = field(default_factory=dict)
@@ -23,9 +23,9 @@ class ProcessMetadata:
     def __post_init__(self):
         self._ctime = datetime.now().strftime(DT_FORMAT)
 
-        if self.batch_id == "":
+        if self.run_id == "":
             raise ValueError(
-                f"Empty batch ID detected: {self.batch_id=}\nCheck the provided CLI value or inference setting."
+                f"Empty run detected: {self.run_id=}\nCheck the provided CLI value or inference setting."
             )
 
     # @property
@@ -66,9 +66,9 @@ class ProcessMetadata:
 
     def to_dict(self) -> dict:
         return {
+            "run_id": self.run_id,
             "created": self._ctime,
             "project": self.project_path,
-            "batch_id": self.batch_id,
             "esm_export_meta": self.esm_export,
             "manifest_meta": self.manifest,
             "compression_meta": self.compression,
@@ -92,7 +92,7 @@ def load_metadata(path: Union[str, Path], project: Path) -> ProcessMetadata:
     metadata = load_json(metadata_path)
 
     # validate required keys
-    req_keys = {"batch_id", "created"}
+    req_keys = {"run_id", "created"}
     missing_req_keys = req_keys.difference(set(metadata.keys()))
 
     if any(missing_req_keys):
@@ -101,7 +101,7 @@ def load_metadata(path: Union[str, Path], project: Path) -> ProcessMetadata:
         )
 
     metadata_obj = ProcessMetadata(
-        batch_id=metadata.pop("batch_id"), save_path=metadata_path, project_path=project
+        run_id=metadata.pop("run_id"), save_path=metadata_path, project_path=project
     )
 
     func_map = {

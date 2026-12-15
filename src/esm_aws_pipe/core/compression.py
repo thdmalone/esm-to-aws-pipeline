@@ -107,7 +107,6 @@ def compress(
                 The updated metadata tracking object, if provided
 
     """
-    from subprocess import run
 
     def _update_group(m: DataFrame, d: bool) -> DataFrame:
         # WSIs that are still missing a group IDs
@@ -131,7 +130,7 @@ def compress(
                 m = m[m["group"].isna() == False]
             else:
                 m["group"] = m["group"].astype("object")
-                m.loc[missing_group.index, "group"] = "ungrouped"
+                m.loc[missing_group.index, "group"] = "control"
 
         if isinstance(metadata_tracker, ProcessMetadata):
             metadata_tracker.add_compression_metadata(
@@ -159,6 +158,8 @@ def compress(
         except Exception:  # specify actual exception
             # shutil.rmtree doesnt seem to work when removing
             # dirs in CHLA sharepoint so this force deletes
+            from subprocess import run
+
             run(["cmd", "/c", "rmdir", "/s", "/q", dest_dir])
 
     clock = Clock()
